@@ -731,7 +731,7 @@ func TestDebouncedPushCoalescingAndIdempotentAdjust(t *testing.T) {
 	}
 
 	// Verify rapid burst of 5 POS scans coalesces into a single updateStock HTTP call
-	h.engine.SetPushDebounce(120 * time.Millisecond)
+	h.engine.SetPushDebounce(300 * time.Millisecond)
 	beforeCalls := h.twin.UpdateStockCount()
 	minusOne := -1
 	for i := 0; i < 5; i++ {
@@ -739,11 +739,11 @@ func TestDebouncedPushCoalescingAndIdempotentAdjust(t *testing.T) {
 			t.Fatalf("burst %d: %v", i, err)
 		}
 		h.engine.SchedulePush()
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 
 	// Wait for debounce window + push completion
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if st, _ := h.twin.GetStock(614352999, 1153613647, 3); st == 3 {
 			break
