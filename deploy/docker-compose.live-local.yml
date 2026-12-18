@@ -1,0 +1,19 @@
+services:
+  slyn-sync:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: slyn-sync-live
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8085:8085"
+    volumes:
+      - ../data:/data
+    env_file:
+      - ../.env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8085/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5

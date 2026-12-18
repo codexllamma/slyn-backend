@@ -1,0 +1,15 @@
+{
+  "name": "slyn-backend",
+  "version": "1.0.0",
+  "description": "Two-way inventory and order synchronization daemon in Go (`1.26`, `CGO_ENABLED=0`, `modernc.org/sqlite` WAL) bridging the Slyn OMS (`https://slynn.vercel.app`) and marketplace channels (`MEESHO` V1 active, `FLIPKART` V2 stubbed).",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "playwright": "^1.66.0"
+  }
+}

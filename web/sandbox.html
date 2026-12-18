@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Slyn Sync — Single-SKU Explainable Workbench (white-corduroy-s)</title>
+<style>
+  :root {
+    --bg: #0b101b;
+    --panel: #121926;
+    --panel-2: #182235;
+    --border: #26334d;
+    --text: #e6edf7;
+    --muted: #8fa3c4;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --purple: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .wrap {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 16px 20px 40px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  .sku-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  select, input[type="number"] {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-family: var(--sans);
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.12s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  button.primary:hover { background: #0369a1; }
+  button.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+  button.danger.active { background: #dc2626; color: #fff; border-color: #ef4444; }
+  button.success { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
+  button.warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+  button.sm { padding: 3px 8px; font-size: 11px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+  }
+
+  /* Scenario Card & Stepper */
+  .scenario-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .meta-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+  .meta-box .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .stepper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .step-pill.next {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.14);
+  }
+  .step-pill.done {
+    border-color: rgba(34, 197, 94, 0.55);
+    background: rgba(34, 197, 94, 0.12);
+    color: #86efac;
+  }
+  .step-pill.sync-kind { border-style: dashed; }
+  .step-arrow { color: var(--muted); font-weight: 700; }
+
+  /* Proof Card */
+  .proof-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 1120px) {
+    .proof-grid { grid-template-columns: 1fr; }
+    .scenario-meta { grid-template-columns: 1fr; }
+  }
+  .eq-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .eq-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .eq-formula {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #f8fafc;
+  }
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+  }
+  .b-ok { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
+  .b-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+  .b-err { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .b-muted { background: rgba(143, 163, 196, 0.15); color: var(--muted); border: 1px solid rgba(143, 163, 196, 0.3); }
+  .b-info { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
+
+  .item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 190px;
+    overflow-y: auto;
+  }
+  .item-row {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 5px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  /* Split-screen DB Inspector */
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 1120px) {
+    .split { grid-template-columns: 1fr; }
+  }
+  .db-col {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .db-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .db-head h2 {
+    margin: 0;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stock-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .stock-num {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+  .sub-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    margin: 12px 0 6px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th, td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .mono { font-family: var(--mono); }
+  .toast {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- TOP SCENARIO BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <h1>Slyn Explainable Sync Workbench</h1>
+      <span class="sku-pill">SKU: white-corduroy-s</span>
+      <span id="statusToast" class="toast">Ready</span>
+    </div>
+    <div class="controls">
+      <select id="scenarioSelect"></select>
+      <button class="primary" onclick="loadSelectedScenario()">Load Test Case</button>
+      <button onclick="resetAll()">Reset</button>
+      <button id="outageBtn" class="danger" onclick="toggleOutage()">Meesho 500 Outage: OFF</button>
+      <button class="success" onclick="runManualSync()">Run Sync</button>
+    </div>
+  </div>
+
+  <!-- SCENARIO CARD & TIMELINE STEPPER -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title" id="scTitle">Scenario</div>
+      <span class="badge b-info" id="scProgress">Step 0 / 0</span>
+    </div>
+    <div class="scenario-meta">
+      <div class="meta-box">
+        <div class="lbl">Hypothesis &amp; Timeline</div>
+        <div id="scHypothesis">-</div>
+      </div>
+      <div class="meta-box">
+        <div class="lbl">Expected Outcome</div>
+        <div id="scExpected">-</div>
+      </div>
+    </div>
+    <div class="stepper" id="scStepper"></div>
+  </div>
+
+  <!-- LIVE EQUATION & EXPLAINABILITY CARD -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Dynamic Equation &amp; Proof Inspector (Zero Hardcoding)</div>
+      <div class="controls">
+        <select id="reportSelect" onchange="renderSelectedProof()"></select>
+        <span id="proofStatusBadge" class="badge b-muted">NO SYNC YET</span>
+      </div>
+    </div>
+    <div id="proofContainer" class="proof-grid">
+      <div class="eq-box"><div class="toast">Run a sync step to compute live SQL + HTTP proof equations.</div></div>
+    </div>
+  </div>
+
+  <!-- SPLIT-SCREEN DATABASE INSPECTOR -->
+  <div class="split">
+    <!-- LEFT: meesho_db via :9090 -->
+    <div class="db-col">
+      <div class="db-head">
+        <h2>Meesho Mock DB <span class="badge b-info">meesho_db :9090</span></h2>
+        <div class="controls">
+          <button class="sm primary" onclick="createPendingOrder()">+ Create Pending Order</button>
+        </div>
+      </div>
+
+      <div class="stock-hero">
+        <div>
+          <div class="toast">meesho_stock (white-corduroy-s)</div>
+          <div class="stock-num" id="mshStockNum">-</div>
+        </div>
+        <div class="controls">
+          <input type="number" id="driftInput" value="99" style="width:72px" />
+          <button class="warn sm" onclick="applyManualDrift()">Set Drift Stock</button>
+        </div>
+      </div>
+
+      <div class="sub-title">meesho_orders</div>
+      <table>
+        <thead>
+          <tr><th>Order ID</th><th>Qty</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="mshOrdersBody"></tbody>
+      </table>
+
+      <div class="sub-title">meesho_returns</div>
+      <table>
+        <thead>
+          <tr><th>Return ID</th><th>Order</th><th>Qty</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="mshReturnsBody"></tbody>
+      </table>
+    </div>
+
+    <!-- RIGHT: internal_db via :8085 -->
+    <div class="db-col">
+      <div class="db-head">
+        <h2>Internal OMS DB <span class="badge b-ok">internal_db :8085</span></h2>
+        <div class="controls">
+          <button class="sm danger" onclick="adjustInternal(-1)">-1 Offline Sale</button>
+          <button class="sm success" onclick="adjustInternal(1)">+1 Restock</button>
+        </div>
+      </div>
+
+      <div class="stock-hero">
+        <div>
+          <div class="toast">internal_stock (live)</div>
+          <div class="stock-num" id="intStockNum">-</div>
+        </div>
+        <div>
+          <div class="toast">current_snapshots (T0 baseline)</div>
+          <div class="mono" id="curSnapText" style="font-size:13px;font-weight:700">-</div>
+        </div>
+      </div>
+
+      <div class="sub-title">snapshot_history (Roll-Forward Ledger)</div>
+      <table>
+        <thead>
+          <tr><th>Seq</th><th>Trigger</th><th>S_int</th><th>S_msh</th></tr>
+        </thead>
+        <tbody id="snapHistBody"></tbody>
+      </table>
+
+      <div class="sub-title">internal_transactions (Audit Log)</div>
+      <table>
+        <thead>
+          <tr><th>Source</th><th>Ref</th><th>Delta</th><th>Before &rarr; After</th><th>Note</th></tr>
+        </thead>
+        <tbody id="intTxBody"></tbody>
+      </table>
+
+      <div class="sub-title">sync_outbox (Recovery Queue)</div>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Target</th><th>Status</th><th>Attempts</th><th>Last Error</th></tr>
+        </thead>
+        <tbody id="outboxBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const MEESHO_BASE = `${window.location.protocol}//${window.location.hostname}:9090`;
+let scenarios = [];
+let activeScenarioId = 'TC-1';
+let completedSteps = new Set();
+let meeshoOutage = false;
+let syncReports = [];
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function setToast(msg, isErr = false) {
+  const el = document.getElementById('statusToast');
+  el.textContent = msg;
+  el.style.color = isErr ? '#fca5a5' : '#8fa3c4';
+}
+
+async function init() {
+  try {
+    const data = await api('/api/scenarios');
+    scenarios = data.scenarios || [];
+    const sel = document.getElementById('scenarioSelect');
+    sel.innerHTML = scenarios.map(s => `<option value="${s.id}">${s.title}</option>`).join('');
+    sel.value = activeScenarioId;
+    renderScenarioCard();
+    await refreshAll();
+  } catch (e) {
+    setToast('Init error: ' + e.message, true);
+  }
+}
+
+function getActiveScenario() {
+  return scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
+}
+
+function renderScenarioCard() {
+  const sc = getActiveScenario();
+  if (!sc) return;
+  document.getElementById('scTitle').textContent = sc.title;
+  document.getElementById('scHypothesis').textContent = sc.hypothesis;
+  document.getElementById('scExpected').textContent = sc.expected_outcome;
+  document.getElementById('scProgress').textContent = `Step ${completedSteps.size} / ${sc.steps.length}`;
+
+  const nextIdx = sc.steps.findIndex(st => !completedSteps.has(st.index));
+  const stepper = document.getElementById('scStepper');
+  stepper.innerHTML = sc.steps.map((st, idx) => {
+    const isDone = completedSteps.has(st.index);
+    const isNext = idx === nextIdx;
+    const cls = [
+      'step-pill',
+      isDone ? 'done' : (isNext ? 'next' : ''),
+      st.kind === 'SYNC' ? 'sync-kind' : '',
+    ].filter(Boolean).join(' ');
+    const arrow = idx < sc.steps.length - 1 ? '<span class="step-arrow">&rarr;</span>' : '';
+    return `<button class="${cls}" onclick="runStep(${st.index})">${isDone ? '&#10003; ' : ''}${st.label}</button>${arrow}`;
+  }).join('');
+}
+
+async function loadSelectedScenario() {
+  activeScenarioId = document.getElementById('scenarioSelect').value;
+  try {
+    await api(`/api/scenarios/${activeScenarioId}/load`, { method: 'POST' });
+    completedSteps = new Set();
+    renderScenarioCard();
+    await refreshAll();
+    setToast(`Loaded ${activeScenarioId} at T0`);
+  } catch (e) {
+    setToast(e.message, true);
+  }
+}
+
+async function runStep(idx) {
+  try {
+    const res = await api(`/api/scenarios/${activeScenarioId}/step/${idx}`, { method: 'POST' });
+    completedSteps.add(idx);
+    renderScenarioCard();
+    await refreshAll();
+    setToast(res.message || `Executed step ${idx + 1}`);
+  } catch (e) {
+    setToast(e.message, true);
+  }
+}
+
+async function resetAll() {
+  try {
+    await api('/internal/reset', { method: 'POST', body: JSON.stringify({ stock: 5 }) });
+    completedSteps = new Set();
+    renderScenarioCard();
+    await refreshAll();
+    setToast('Reset both databases to stock = 5');
+  } catch (e) {
+    setToast(e.message, true);
+  }
+}
+
+async function toggleOutage() {
+  try {
+    const res = await api(`${MEESHO_BASE}/meesho/outage`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled: !meeshoOutage }),
+    });
+    meeshoOutage = !!res.meesho_outage;
+    renderOutageBtn();
+    setToast(`Meesho 500 outage ${meeshoOutage ? 'ENABLED' : 'DISABLED'}`);
+  } catch (e) {
+    setToast(e.message, true);
+  }
+}
+
+function renderOutageBtn() {
+  const btn = document.getElementById('outageBtn');
+  btn.textContent = `Meesho 500 Outage: ${meeshoOutage ? 'ON (500)' : 'OFF'}`;
+  btn.classList.toggle('active', meeshoOutage);
+}
+
+async function runManualSync() {
+  try {
+    const p = await api('/internal/sync', {
+      method: 'POST',
+      body: JSON.stringify({ step_label: `Manual Sync #${syncReports.length + 1}` }),
+    });
+    await refreshAll();
+    setToast(`Sync #${p.sync_seq} ${p.status} -> final_stock=${p.final_stock}`);
+  } catch (e) {
+    setToast(e.message, true);
+  }
+}
+
+async function refreshAll() {
+  const [msh, intl] = await Promise.all([
+    api(`${MEESHO_BASE}/meesho/state`),
+    api('/internal/state'),
+  ]);
+  meeshoOutage = !!msh.meesho_outage;
+  renderOutageBtn();
+  renderMeesho(msh);
+  renderInternal(intl);
+}
+
+function renderMeesho(msh) {
+  document.getElementById('mshStockNum').textContent = msh.stock ? msh.stock.stock : '-';
+  const ob = document.getElementById('mshOrdersBody');
+  const orders = msh.orders || [];
+  ob.innerHTML = orders.length === 0
+    ? '<tr><td colspan="4" class="toast">No orders</td></tr>'
+    : orders.map(o => {
+        const badgeCls = o.status === 'APPROVED' ? 'b-ok' : (o.status === 'PENDING' ? 'b-warn' : 'b-muted');
+        const btns = [];
+        if (o.status === 'PENDING') {
+          btns.push(`<button class="sm success" onclick="approveOrder('${o.order_id}')">Approve</button>`);
+        }
+        if (o.status !== 'CANCELLED') {
+          btns.push(`<button class="sm danger" onclick="cancelOrder('${o.order_id}')">Cancel</button>`);
+        }
+        if (o.status === 'APPROVED') {
+          btns.push(`<button class="sm" onclick="createReturn('${o.order_id}', ${o.qty})">Return</button>`);
+        }
+        return `<tr>
+          <td class="mono">${o.order_id}</td>
+          <td class="mono">${o.qty}</td>
+          <td><span class="badge ${badgeCls}">${o.status}</span></td>
+          <td><div class="controls">${btns.join('')}</div></td>
+        </tr>`;
+      }).join('');
+
+  const rb = document.getElementById('mshReturnsBody');
+  const rets = msh.returns || [];
+  rb.innerHTML = rets.length === 0
+    ? '<tr><td colspan="5" class="toast">No returns</td></tr>'
+    : rets.map(r => {
+        const badgeCls = r.status === 'PROCESSED' ? 'b-ok' : 'b-warn';
+        const btns = r.status !== 'PROCESSED'
+          ? `<button class="sm success" onclick="markReturnProcessed('${r.return_id}')">Mark Processed</button>`
+          : '<span class="toast">Done</span>';
+        return `<tr>
+          <td class="mono">${r.return_id}</td>
+          <td class="mono">${r.order_id}</td>
+          <td class="mono">${r.qty}</td>
+          <td><span class="badge ${badgeCls}">${r.status}</span></td>
+          <td>${btns}</td>
+        </tr>`;
+      }).join('');
+}
+
+function renderInternal(intl) {
+  document.getElementById('intStockNum').textContent = intl.stock ? intl.stock.stock : '-';
+  const snap = intl.current_snapshot;
+  document.getElementById('curSnapText').textContent = snap
+    ? `S_int(T0)=${snap.internal_snap_stock} | S_msh(T0)=${snap.meesho_snap_stock}`
+    : '-';
+
+  const hb = document.getElementById('snapHistBody');
+  const hist = intl.snapshot_history || [];
+  hb.innerHTML = hist.map(h => `<tr>
+    <td class="mono">#${h.sync_seq}</td>
+    <td>${h.trigger_label}</td>
+    <td class="mono">${h.internal_snap_stock}</td>
+    <td class="mono">${h.meesho_snap_stock}</td>
+  </tr>`).join('');
+
+  const tb = document.getElementById('intTxBody');
+  const txs = intl.internal_transactions || [];
+  tb.innerHTML = txs.length === 0
+    ? '<tr><td colspan="5" class="toast">No transactions yet</td></tr>'
+    : txs.map(t => `<tr>
+        <td class="mono">${t.source}</td>
+        <td class="mono">${t.ref_id}</td>
+        <td class="mono" style="color:${t.delta < 0 ? '#fca5a5' : '#86efac'}">${t.delta > 0 ? '+' + t.delta : t.delta}</td>
+        <td class="mono">${t.before_stock} &rarr; ${t.after_stock}</td>
+        <td class="toast">${t.note}</td>
+      </tr>`).join('');
+
+  const ob = document.getElementById('outboxBody');
+  const outbox = intl.sync_outbox || [];
+  ob.innerHTML = outbox.length === 0
+    ? '<tr><td colspan="5" class="toast">Queue empty</td></tr>'
+    : outbox.map(j => {
+        const cls = j.status === 'SENT' ? 'b-ok' : (j.status === 'FAILED' ? 'b-err' : 'b-warn');
+        return `<tr>
+          <td class="mono">#${j.id}</td>
+          <td class="mono">${j.target_stock}</td>
+          <td><span class="badge ${cls}">${j.status}</span></td>
+          <td class="mono">${j.attempts}</td>
+          <td class="toast">${j.last_error || '-'}</td>
+        </tr>`;
+      }).join('');
+
+  syncReports = intl.sync_reports || [];
+  const repSel = document.getElementById('reportSelect');
+  if (syncReports.length === 0) {
+    repSel.innerHTML = '<option value="">No sync reports</option>';
+    document.getElementById('proofStatusBadge').className = 'badge b-muted';
+    document.getElementById('proofStatusBadge').textContent = 'NO SYNC YET';
+    document.getElementById('proofContainer').innerHTML =
+      '<div class="eq-box"><div class="toast">Run a sync step to compute live SQL + HTTP proof equations.</div></div>';
+  } else {
+    const prevVal = repSel.value;
+    repSel.innerHTML = syncReports.map((r, i) =>
+      `<option value="${i}">Sync #${r.sync_seq}: ${r.step_label} (${r.status})</option>`
+    ).join('');
+    repSel.value = prevVal && syncReports[prevVal] ? prevVal : '0';
+    renderSelectedProof();
+  }
+}
+
+function renderSelectedProof() {
+  const idx = parseInt(document.getElementById('reportSelect').value || '0', 10);
+  const rep = syncReports[idx];
+  if (!rep || !rep.proof) return;
+  const p = rep.proof;
+
+  const stBadge = document.getElementById('proofStatusBadge');
+  stBadge.textContent = p.status;
+  stBadge.className = 'badge ' + (p.status === 'SYNCED' ? 'b-ok' : 'b-err');
+
+  const intBadge = p.internal_check_status === 'VERIFIED' ? 'b-ok' : 'b-err';
+  const mshBadge = p.meesho_check_status === 'VERIFIED' ? 'b-ok' : 'b-warn';
+  const pushBadge = p.push_http_status >= 400 ? 'b-err' : (p.push_needed ? 'b-ok' : 'b-muted');
+
+  const intItems = (p.internal_transactions || []).length === 0
+    ? '<div class="toast">No internal transactions since T0</div>'
+    : p.internal_transactions.map(t =>
+        `<div class="item-row"><span>${t.source} (${t.ref_id})</span><span style="color:${t.delta < 0 ? '#fca5a5' : '#86efac'}">${t.delta > 0 ? '+' + t.delta : t.delta}</span></div>`
+      ).join('');
+
+  const mshItems = (p.evaluated_events || []).length === 0
+    ? '<div class="toast">No Meesho orders or returns</div>'
+    : p.evaluated_events.map(ev => {
+        const cls = ev.decision === 'INCLUDED' ? 'b-ok' : 'b-muted';
+        const dStr = ev.delta > 0 ? '+' + ev.delta : `${ev.delta}`;
+        return `<div class="item-row">
+          <div>
+            <div><span class="badge ${cls}">${ev.decision}</span> <b>${ev.id}</b> (${ev.kind} / ${ev.raw_status})</div>
+            <div class="toast" style="margin-top:2px">${ev.reason}</div>
+          </div>
+          <div style="font-weight:700">${dStr}</div>
+        </div>`;
+      }).join('');
+
+  document.getElementById('proofContainer').innerHTML = `
+    <div class="eq-box">
+      <div class="eq-header">
+        <b>Check 1: Internal DB Integrity</b>
+        <span class="badge ${intBadge}">${p.internal_check_status}</span>
+      </div>
+      <div class="eq-formula">${p.internal_equation}</div>
+      <div class="toast">S_int(T0)=${p.snap_int_t0}, Sum(Delta_int)=${p.delta_int}, Expected=${p.expected_internal}, Live=${p.live_internal}</div>
+      <div class="item-list">${intItems}</div>
+    </div>
+
+    <div class="eq-box">
+      <div class="eq-header">
+        <b>Check 2: Meesho Inbound Filter</b>
+        <span class="badge ${mshBadge}">${p.meesho_check_status}</span>
+      </div>
+      <div class="eq-formula">${p.meesho_equation}</div>
+      <div class="toast">S_msh(T0)=${p.snap_msh_t0}, Sum(Delta_msh)=${p.delta_msh}, Expected=${p.expected_meesho}, Live=${p.live_meesho}</div>
+      <div class="item-list">${mshItems}</div>
+    </div>
+
+    <div class="eq-box">
+      <div class="eq-header">
+        <b>Check 3: Resolution &amp; Push</b>
+        <span class="badge ${pushBadge}">${p.push_action}</span>
+      </div>
+      <div class="eq-formula">S_final = ${p.resolution_equation}</div>
+      <div class="item-list">
+        <div class="item-row"><span>Push Needed</span><span>${p.push_needed ? 'YES' : 'NO'}</span></div>
+        <div class="item-row"><span>HTTP Status</span><span>${p.push_http_status}</span></div>
+        <div class="item-row"><span>New Snapshots (T1)</span><span>S_int=${p.new_snap_int}, S_msh=${p.new_snap_msh}</span></div>
+        ${p.push_error ? `<div class="item-row" style="color:#fca5a5"><span>Error</span><span>${p.push_error}</span></div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+// Left panel actions (:9090)
+async function applyManualDrift() {
+  const val = parseInt(document.getElementById('driftInput').value, 10);
+  try {
+    await api(`${MEESHO_BASE}/meesho/stock`, {
+      method: 'POST',
+      body: JSON.stringify({ sku: 'white-corduroy-s', stock: val }),
+    });
+    await refreshAll();
+    setToast(`Set Meesho stock to ${val}`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+async function createPendingOrder() {
+  try {
+    const o = await api(`${MEESHO_BASE}/meesho/orders`, {
+      method: 'POST',
+      body: JSON.stringify({ sku: 'white-corduroy-s', qty: 1, status: 'PENDING' }),
+    });
+    await refreshAll();
+    setToast(`Created ${o.order_id} (PENDING)`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+async function approveOrder(id) {
+  try {
+    await api(`${MEESHO_BASE}/meesho/orders/${id}/approve`, { method: 'POST' });
+    await refreshAll();
+    setToast(`Approved ${id}`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+async function cancelOrder(id) {
+  try {
+    await api(`${MEESHO_BASE}/meesho/orders/${id}/cancel`, { method: 'POST' });
+    await refreshAll();
+    setToast(`Cancelled ${id}`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+async function createReturn(orderId, qty) {
+  try {
+    const r = await api(`${MEESHO_BASE}/meesho/returns`, {
+      method: 'POST',
+      body: JSON.stringify({ order_id: orderId, qty, status: 'IN_TRANSIT' }),
+    });
+    await refreshAll();
+    setToast(`Created ${r.return_id} (IN_TRANSIT)`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+async function markReturnProcessed(retId) {
+  try {
+    await api(`${MEESHO_BASE}/meesho/returns/${retId}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status: 'PROCESSED' }),
+    });
+    await refreshAll();
+    setToast(`Marked ${retId} PROCESSED`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+// Right panel actions (:8085)
+async function adjustInternal(delta) {
+  try {
+    await api('/internal/stock', {
+      method: 'POST',
+      body: JSON.stringify({
+        sku: 'white-corduroy-s',
+        delta,
+        source: delta < 0 ? 'OFFLINE_SALE' : 'MANUAL_RESTOCK',
+      }),
+    });
+    await refreshAll();
+    setToast(`Adjusted internal stock by ${delta > 0 ? '+' + delta : delta}`);
+  } catch (e) { setToast(e.message, true); }
+}
+
+init();
+</script>
+</body>
+</html>

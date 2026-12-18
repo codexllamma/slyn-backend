@@ -1,0 +1,23 @@
+services:
+  slyn-sync:
+    image: ghcr.io/${GITHUB_REPOSITORY}:latest
+    platform: linux/arm64
+    container_name: slyn-sync
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8085:8085"
+    volumes:
+      - ./data:/data
+    env_file:
+      - .env
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8085/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3

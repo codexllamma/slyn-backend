@@ -1,0 +1,20 @@
+# Dependencies & build artifacts
+node_modules/
+*.exe
+*.exe~
+dist/
+build/
+
+# Secrets & local runtime state
+.env
+.env.local
+.env.*.local
+data/
+*.db
+*.db-shm
+*.db-wal
+*_cookies.json
+
+# OS noise
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+# Replace sync.yourdomain.com with your Oracle VM domain pointing to this host.
+sync.yourdomain.com {
+	encode gzip
+
+	reverse_proxy 127.0.0.1:8085 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+	}
+}

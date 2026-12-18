@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>slyn-sync // Dual-DB Split View</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #111822;
+      --panel-2: #161f2c;
+      --border: #233044;
+      --text: #e2e8f0;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.16);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+    }
+    .wrap {
+      max-width: 1600px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .topbar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--green); border-color: rgba(34,197,94,0.35); background: var(--green-bg); }
+    .pill.bad { color: var(--red); border-color: rgba(239,68,68,0.4); background: var(--red-bg); }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    button:hover { background: #1e2a3b; }
+    button.sm { padding: 3px 8px; font-size: 11px; }
+
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 1000px) {
+      .split { grid-template-columns: 1fr; }
+    }
+    .pane {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .pane-head.meesho { border-top: 2px solid #f43f5e; }
+    .pane-head.internal { border-top: 2px solid var(--accent); }
+    .sub { font-family: var(--mono); font-size: 11px; color: var(--muted); font-weight: 500; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: rgba(22,31,44,0.6);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr.mismatch { background: rgba(239, 68, 68, 0.14); }
+    tr.mismatch td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--muted); font-size: 11px; }
+    .stock { font-family: var(--mono); font-size: 15px; font-weight: 700; }
+    .actions { display: flex; gap: 4px; }
+    .errbox {
+      padding: 16px;
+      color: #fca5a5;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>Dual-Postgres Split View (Zero Auth Sandbox)</span>
+      </div>
+      <div class="controls">
+        <span id="pillMeesho" class="pill">Meesho DB: —</span>
+        <span id="pillInternal" class="pill">Internal DB: —</span>
+        <span id="pillMismatch" class="pill">Diff: —</span>
+        <label style="display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;">
+          <input id="autoRefresh" type="checkbox" checked />
+          Auto-refresh (2s)
+        </label>
+        <button class="sm" onclick="loadState()">Refresh</button>
+      </div>
+    </div>
+
+    <div class="split">
+      <!-- Left: Meesho DB -->
+      <div class="pane">
+        <div class="pane-head meesho">
+          <span>Meesho DB (External Marketplace)</span>
+          <span class="sub">postgres://slyn@127.0.0.1:5433/meesho_db</span>
+        </div>
+        <div id="meeshoWrap"></div>
+      </div>
+
+      <!-- Right: Internal DB -->
+      <div class="pane">
+        <div class="pane-head internal">
+          <span>Internal DB (slyn-sync Master)</span>
+          <span class="sub">postgres://slyn@127.0.0.1:5434/internal_db</span>
+        </div>
+        <div id="internalWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    let timer = null;
+
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function fmtTs(ts) {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString([], { hour12: false });
+    }
+
+    function renderTable(target, rows, otherMap, errorMsg) {
+      if (errorMsg) {
+        return `<div class="errbox">DB error: ${esc(errorMsg)}</div>`;
+      }
+      if (!rows || rows.length === 0) {
+        return `<div class="errbox">No rows in inventory table.</div>`;
+      }
+      return `
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Product</th>
+              <th>Var</th>
+              <th>Stock</th>
+              <th>Updated</th>
+              <th>Adjust</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => {
+              const otherStock = otherMap.get(r.sku);
+              const mismatch = otherStock !== undefined && otherStock !== r.stock;
+              return `
+                <tr class="${mismatch ? 'mismatch' : ''}">
+                  <td class="mono" style="font-weight:700">${esc(r.sku)}</td>
+                  <td>${esc(r.name)}</td>
+                  <td class="mono">${esc(r.variation)}</td>
+                  <td class="stock">${r.stock}</td>
+                  <td class="muted mono">${fmtTs(r.updated_at)}</td>
+                  <td>
+                    <div class="actions">
+                      <button class="sm" onclick='adjust(${JSON.stringify(target)}, ${JSON.stringify(r.sku)}, -1)'>-1</button>
+                      <button class="sm" onclick='adjust(${JSON.stringify(target)}, ${JSON.stringify(r.sku)}, 1)'>+1</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function loadState() {
+      try {
+        const res = await fetch('/api/state');
+        const data = await res.json();
+
+        const mRows = data.meesho || [];
+        const iRows = data.internal || [];
+        const mMap = new Map(mRows.map((r) => [r.sku, r.stock]));
+        const iMap = new Map(iRows.map((r) => [r.sku, r.stock]));
+
+        let diffs = 0;
+        for (const [sku, stock] of mMap.entries()) {
+          if (iMap.has(sku) && iMap.get(sku) !== stock) diffs++;
+        }
+
+        el('pillMeesho').textContent = data.meesho_error ? 'Meesho DB: ERR' : `Meesho DB: OK (${mRows.length})`;
+        el('pillMeesho').className = data.meesho_error ? 'pill bad' : 'pill ok';
+
+        el('pillInternal').textContent = data.internal_error ? 'Internal DB: ERR' : `Internal DB: OK (${iRows.length})`;
+        el('pillInternal').className = data.internal_error ? 'pill bad' : 'pill ok';
+
+        el('pillMismatch').textContent = diffs ? `Mismatches: ${diffs}` : 'In Sync';
+        el('pillMismatch').className = diffs ? 'pill bad' : 'pill ok';
+
+        el('meeshoWrap').innerHTML = renderTable('meesho', mRows, iMap, data.meesho_error);
+        el('internalWrap').innerHTML = renderTable('internal', iRows, mMap, data.internal_error);
+      } catch (err) {
+        el('pillMeesho').textContent = 'Server: UNREACHABLE';
+        el('pillMeesho').className = 'pill bad';
+      }
+    }
+
+    async function adjust(target, sku, delta) {
+      await fetch('/api/adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, sku, delta }),
+      });
+      await loadState();
+    }
+
+    function setupPolling() {
+      if (timer) clearInterval(timer);
+      timer = el('autoRefresh').checked ? setInterval(loadState, 2000) : null;
+    }
+
+    el('autoRefresh').addEventListener('change', setupPolling);
+    loadState();
+    setupPolling();
+  </script>
+</body>
+</html>

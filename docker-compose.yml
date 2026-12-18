@@ -1,0 +1,13 @@
+services:
+  slyn-backend:
+    image: ghcr.io/${GHCR_OWNER}/slyn-backend:latest
+    container_name: slyn-backend
+    init: true
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8085:8085"
+    volumes:
+      - ./data:/app/data
+    shm_size: "256m"
+    restart: unless-stopped

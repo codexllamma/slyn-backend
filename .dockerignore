@@ -1,0 +1,10 @@
+.git/
+node_modules/
+data/
+.env*
+*.exe
+slyn.db
+slyn.db-*
+README.md
+WORKFLOW.md
+CONTRACTS.md
