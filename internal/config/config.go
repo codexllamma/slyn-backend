@@ -132,11 +132,11 @@ func LoadFromEnv() Config {
 
 	return Config{
 		Port:                   getEnv("PORT", "8085"),
-		DBPath:                 getEnv("SESSION_DB_PATH", getEnv("DB_PATH", "./data/sessions.db")),
+		DBPath:                 getEnv("SESSION_DB_PATH", getEnv("DB_PATH", "/app/data/sessions.db")),
 		DatabaseURL:            strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		SupabaseURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/"),
 		SupabaseServiceRoleKey: strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_ROLE_KEY")),
-		CookieFile:             getEnv("COOKIE_FILE", "./data/meesho_cookies.json"),
+		CookieFile:             getEnv("MEESHO_COOKIE_FILE", getEnv("COOKIE_FILE", "/app/data/meesho_cookies.json")),
 		OMSAPIKey:              strings.TrimSpace(os.Getenv("OMS_API_KEY")),
 		JWTSecret:              strings.TrimSpace(os.Getenv("JWT_SECRET")),
 		AdminEmails:            adminEmails,
@@ -159,7 +159,7 @@ func LoadFromEnv() Config {
 		FlipkartBaseURL:        strings.TrimRight(getEnv("FLIPKART_BASE_URL", "https://seller.flipkart.com"), "/"),
 		FlipkartSellerID:       strings.TrimSpace(os.Getenv("FLIPKART_SELLER_ID")),
 		FlipkartLocationID:     strings.TrimSpace(os.Getenv("FLIPKART_LOCATION_ID")),
-		FlipkartCookieFile:     getEnv("FLIPKART_COOKIE_FILE", "./data/flipkart_cookies.json"),
+		FlipkartCookieFile:     getEnv("FLIPKART_COOKIE_FILE", "/app/data/flipkart_cookies.json"),
 		FlipkartEmail:         strings.TrimSpace(os.Getenv("FLIPKART_EMAIL")),
 		FlipkartPassword:      strings.TrimSpace(os.Getenv("FLIPKART_PASSWORD")),
 		FlipkartRefreshCmd:    getEnv("FLIPKART_REFRESH_CMD", "node deploy/scripts/refresh_flipkart_session.mjs"),

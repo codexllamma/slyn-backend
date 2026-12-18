@@ -58,8 +58,8 @@ function isPlaceholder(v) {
 const loadedEnvPath = loadDotEnv();
 console.error(`[1/4] Loaded .env (${loadedEnvPath || "from process.env"})`);
 
-const COOKIE_FILE = process.env.FLIPKART_COOKIE_FILE || "/data/flipkart_cookies.json";
-const PROFILE_DIR = process.env.FLIPKART_PLAYWRIGHT_PROFILE_DIR || "/data/playwright-profile-flipkart";
+const COOKIE_FILE = process.env.FLIPKART_COOKIE_FILE || "/app/data/flipkart_cookies.json";
+const PROFILE_DIR = process.env.FLIPKART_PLAYWRIGHT_PROFILE_DIR || "/app/data/playwright-profile-flipkart";
 const FLIPKART_BASE_URL = (process.env.FLIPKART_BASE_URL || "https://seller.flipkart.com").replace(/\/$/, "");
 const FLIPKART_EMAIL = (process.env.FLIPKART_EMAIL || "").trim();
 const FLIPKART_PASSWORD = (process.env.FLIPKART_PASSWORD || "").trim();

@@ -54,8 +54,8 @@ function isPlaceholder(v) {
 const loadedEnvPath = loadDotEnv();
 console.error(`[1/4] Loaded .env (${loadedEnvPath || "from process.env"})`);
 
-const COOKIE_FILE = process.env.COOKIE_FILE || "/data/meesho_cookies.json";
-const PROFILE_DIR = process.env.PLAYWRIGHT_PROFILE_DIR || "/data/playwright-profile";
+const COOKIE_FILE = process.env.MEESHO_COOKIE_FILE || process.env.COOKIE_FILE || "/app/data/meesho_cookies.json";
+const PROFILE_DIR = process.env.PLAYWRIGHT_PROFILE_DIR || "/app/data/playwright-profile";
 const MEESHO_BASE_URL = (process.env.MEESHO_BASE_URL || "https://supplier.meesho.com").replace(/\/$/, "");
 const MEESHO_EMAIL = (process.env.MEESHO_EMAIL || "").trim();
 const MEESHO_PASSWORD = (process.env.MEESHO_PASSWORD || "").trim();
