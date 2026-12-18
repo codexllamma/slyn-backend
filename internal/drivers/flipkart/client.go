@@ -96,7 +96,7 @@ func NewClient(cfg config.Config) *Client {
 		refreshCmd: strings.TrimSpace(cfg.FlipkartRefreshCmd),
 		jar:        jar,
 		httpClient: &http.Client{
-			Timeout: 25 * time.Second,
+			Timeout: 20 * time.Second,
 			Jar:     jar,
 		},
 		cookies:    make(map[string]string),
@@ -266,11 +266,14 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body []byte
 		return nil, http.StatusUnauthorized, fmt.Errorf("%w: missing %s cookie", drivers.ErrSessionExpired, CSRFCookieName)
 	}
 
+	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
+	req, err := http.NewRequestWithContext(reqCtx, method, c.baseURL+path, reader)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -309,12 +312,20 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body []byte
 		return nil, resp.StatusCode, err
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return respBytes, resp.StatusCode, fmt.Errorf("%w: flipkart HTTP %d", drivers.ErrSessionExpired, resp.StatusCode)
+		return respBytes, resp.StatusCode, fmt.Errorf("%w: flipkart %s HTTP %d body=%q", drivers.ErrSessionExpired, path, resp.StatusCode, truncateBody(respBytes, 200))
 	}
 	if isLoginRedirectHTML(resp.StatusCode, resp.Header.Get("Content-Type"), respBytes) {
-		return respBytes, resp.StatusCode, fmt.Errorf("%w: flipkart login HTML redirect (HTTP %d)", drivers.ErrSessionExpired, resp.StatusCode)
+		return respBytes, resp.StatusCode, fmt.Errorf("%w: flipkart login HTML redirect (HTTP %d) body=%q", drivers.ErrSessionExpired, resp.StatusCode, truncateBody(respBytes, 200))
 	}
 	return respBytes, resp.StatusCode, nil
+}
+
+func truncateBody(b []byte, max int) string {
+	s := strings.TrimSpace(string(b))
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "..."
 }
 
 // isLoginRedirectHTML only classifies HTTP 200/302 text/html responses containing login/signin

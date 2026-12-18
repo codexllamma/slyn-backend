@@ -231,10 +231,10 @@ func (c *Client) FetchLiveCatalog(ctx context.Context) ([]drivers.CatalogVariati
 			return nil, err
 		}
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return nil, drivers.ErrUnauthorized
+			return nil, fmt.Errorf("%w: fetchAllStockV2Catalogs status=%d body=%q", drivers.ErrUnauthorized, status, truncateBody(body, 200))
 		}
 		if status != http.StatusOK {
-			return nil, fmt.Errorf("fetchAllStockV2Catalogs returned HTTP %d: %s", status, string(body))
+			return nil, fmt.Errorf("fetchAllStockV2Catalogs returned HTTP %d: %s", status, truncateBody(body, 200))
 		}
 
 		var resp struct {
@@ -322,10 +322,10 @@ func (c *Client) PushStock(ctx context.Context, req drivers.StockPushRequest) er
 		return err
 	}
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return drivers.ErrUnauthorized
+		return fmt.Errorf("%w: updateStock status=%d body=%q", drivers.ErrUnauthorized, status, truncateBody(body, 200))
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("updateStock returned HTTP %d: %s", status, string(body))
+		return fmt.Errorf("updateStock returned HTTP %d: %s", status, truncateBody(body, 200))
 	}
 	if c.pushDelay > 0 {
 		select {
@@ -369,10 +369,10 @@ func (c *Client) PollOrders(ctx context.Context, status int, orderType string) (
 			return nil, err
 		}
 		if httpStatus == http.StatusUnauthorized || httpStatus == http.StatusForbidden {
-			return nil, drivers.ErrUnauthorized
+			return nil, fmt.Errorf("%w: fulfillment/orders status=%d body=%q", drivers.ErrUnauthorized, httpStatus, truncateBody(body, 200))
 		}
 		if httpStatus != http.StatusOK {
-			return nil, fmt.Errorf("fulfillment/orders returned HTTP %d: %s", httpStatus, string(body))
+			return nil, fmt.Errorf("fulfillment/orders returned HTTP %d: %s", httpStatus, truncateBody(body, 200))
 		}
 
 		var resp struct {
@@ -464,14 +464,14 @@ func (c *Client) PollReturns(ctx context.Context, shipmentStatus string) ([]driv
 			return nil, err
 		}
 		if httpStatus == http.StatusUnauthorized || httpStatus == http.StatusForbidden {
-			return nil, drivers.ErrUnauthorized
+			return nil, fmt.Errorf("%w: fetchReturnClaims status=%d body=%q", drivers.ErrUnauthorized, httpStatus, truncateBody(body, 200))
 		}
 		if httpStatus == http.StatusBadRequest && strings.Contains(string(body), "Incorrect Shipment status") {
 			// Skip unrecognized return status bucket rather than failing the whole PollReturns call.
 			return out, nil
 		}
 		if httpStatus != http.StatusOK {
-			return nil, fmt.Errorf("fetchReturnClaims returned HTTP %d: %s", httpStatus, string(body))
+			return nil, fmt.Errorf("fetchReturnClaims returned HTTP %d: %s", httpStatus, truncateBody(body, 200))
 		}
 
 		parsed, nextCursor, nextPointer, rawCount, err := decodeReturnsPayload(body, status)
@@ -651,8 +651,11 @@ func (c *Client) doRawJSON(ctx context.Context, kind endpointKind, path, referer
 }
 
 func (c *Client) sendOnce(ctx context.Context, kind endpointKind, path, refererPath string, rawPayload []byte) ([]byte, int, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
 	targetURL := c.baseURL + path
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(rawPayload))
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, targetURL, bytes.NewReader(rawPayload))
 	if err != nil {
 		return nil, 0, err
 	}

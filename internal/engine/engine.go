@@ -154,6 +154,15 @@ func (e *Engine) Status() HealthStatus {
 	}
 }
 
+const (
+	channelSyncTimeout = 20 * time.Second
+	dbOpTimeout        = 15 * time.Second
+)
+
+func dbCtx(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(parent), dbOpTimeout)
+}
+
 // StartBackground launches the 4-minute sync ticker and 20-minute session heartbeat across all drivers.
 func (e *Engine) StartBackground(ctx context.Context) {
 	interval := e.pollInterval
@@ -164,11 +173,9 @@ func (e *Engine) StartBackground(ctx context.Context) {
 	e.checkAllSessions(ctx)
 
 	// Run initial sync immediately on boot before entering the ticker loop.
-	initCtx, initCancel := context.WithTimeout(ctx, 90*time.Second)
-	if _, err := e.RunTick(initCtx); err != nil {
+	if _, err := e.RunTick(ctx); err != nil {
 		e.logger.Error("initial startup sync tick failed", "err", err)
 	}
-	initCancel()
 
 	syncTicker := time.NewTicker(interval)
 	meeshoHeartbeat := time.NewTicker(20 * time.Minute)
@@ -182,11 +189,9 @@ func (e *Engine) StartBackground(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-syncTicker.C:
-			tickCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-			if _, err := e.RunTick(tickCtx); err != nil {
+			if _, err := e.RunTick(ctx); err != nil {
 				e.logger.Error("background sync tick failed", "err", err)
 			}
-			cancel()
 		case <-meeshoHeartbeat.C:
 			hbCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 			e.checkChannelSession(hbCtx, ledger.ChannelMeesho)
@@ -251,7 +256,9 @@ func (e *Engine) RunTick(ctx context.Context) (TickSummary, error) {
 	channelCounts := make(map[string]int, len(e.drivers))
 	var tickErrs []error
 	for _, drv := range e.drivers {
-		n, err := e.runChannelTickLocked(ctx, drv, &summary)
+		chCtx, chCancel := context.WithTimeout(ctx, channelSyncTimeout)
+		n, err := e.runChannelTickLocked(ctx, chCtx, drv, &summary)
+		chCancel()
 		channelCounts[drv.Name()] = n
 		if err != nil {
 			tickErrs = append(tickErrs, fmt.Errorf("[%s] %w", drv.Name(), err))
@@ -259,7 +266,9 @@ func (e *Engine) RunTick(ctx context.Context) (TickSummary, error) {
 	}
 
 	if summary.ShadowMode && !e.shadowAuditLogged.Swap(true) {
-		e.auditShadowSKUDriftLocked(ctx, &summary)
+		auditCtx, auditCancel := dbCtx(ctx)
+		e.auditShadowSKUDriftLocked(auditCtx, &summary)
+		auditCancel()
 	}
 
 	durationMs := time.Since(startedAt).Milliseconds()
@@ -345,21 +354,22 @@ func (e *Engine) auditShadowSKUDriftLocked(ctx context.Context, summary *TickSum
 	)
 }
 
-func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDriver, summary *TickSummary) (int, error) {
+func (e *Engine) runChannelTickLocked(parentCtx, chCtx context.Context, drv drivers.ChannelDriver, summary *TickSummary) (int, error) {
 	ch := drv.Name()
 	var channelErrs []error
 
 	// 1. Fetch live catalog first (and in SHADOW_MODE, persist into master_inventory immediately)
 	// so total_master_skus and [SHADOW_AUDIT] always populate even if order/return polling fails.
-	liveCatalog, catErr := drv.FetchLiveCatalog(ctx)
+	liveCatalog, catErr := drv.FetchLiveCatalog(chCtx)
 	if catErr != nil {
-		e.handleAuthError(ctx, ch, catErr)
+		e.handleAuthError(parentCtx, ch, catErr)
 		channelErrs = append(channelErrs, fmt.Errorf("fetch live catalog: %w", catErr))
 	} else {
 		if ch == ledger.ChannelMeesho {
 			e.meeshoSessionValid.Store(true)
 		}
 		if summary.ShadowMode {
+			bootCtx, bootCancel := dbCtx(parentCtx)
 			if ch == ledger.ChannelMeesho {
 				bootItems := make([]ledger.BootstrapCatalogItem, 0, len(liveCatalog))
 				for _, it := range liveCatalog {
@@ -374,7 +384,7 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 						Inventory:   it.Inventory,
 					})
 				}
-				if _, bootErr := e.ledger.BootstrapMeeshoCatalog(ctx, bootItems); bootErr != nil {
+				if _, bootErr := e.ledger.BootstrapMeeshoCatalog(bootCtx, bootItems); bootErr != nil {
 					e.logger.Warn("meesho catalog upsert warning", "err", bootErr)
 				}
 			} else if ch == ledger.ChannelFlipkart {
@@ -389,24 +399,25 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 						Inventory:  it.Inventory,
 					})
 				}
-				if _, bootErr := e.ledger.BootstrapFlipkartCatalog(ctx, bootItems); bootErr != nil {
+				if _, bootErr := e.ledger.BootstrapFlipkartCatalog(bootCtx, bootItems); bootErr != nil {
 					e.logger.Warn("flipkart catalog upsert warning", "err", bootErr)
 				}
 			}
+			bootCancel()
 		}
 	}
 
 	// 2. Poll pending (deduct) and cancelled (restock) orders (isolated)
 	var polledOrders []drivers.ChannelOrder
-	if pendingOrders, err := drv.PollOrders(ctx, 1, "pending"); err != nil {
-		e.handleAuthError(ctx, ch, err)
+	if pendingOrders, err := drv.PollOrders(chCtx, 1, "pending"); err != nil {
+		e.handleAuthError(parentCtx, ch, err)
 		e.logger.Warn("poll pending orders failed", "channel", ch, "err", err)
 		channelErrs = append(channelErrs, fmt.Errorf("poll pending orders: %w", err))
 	} else {
 		polledOrders = append(polledOrders, pendingOrders...)
 	}
-	if cancelledOrders, err := drv.PollOrders(ctx, 5, "cancelled"); err != nil {
-		e.handleAuthError(ctx, ch, err)
+	if cancelledOrders, err := drv.PollOrders(chCtx, 5, "cancelled"); err != nil {
+		e.handleAuthError(parentCtx, ch, err)
 		e.logger.Warn("poll cancelled orders failed", "channel", ch, "err", err)
 		channelErrs = append(channelErrs, fmt.Errorf("poll cancelled orders: %w", err))
 	} else {
@@ -414,12 +425,14 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 	}
 
 	for _, ord := range polledOrders {
-		pid, resolveErr := e.ledger.ResolveChannelListing(ctx, ch, ord.ProductSKU, ord.Variation)
+		ordCtx, ordCancel := dbCtx(parentCtx)
+		pid, resolveErr := e.ledger.ResolveChannelListing(ordCtx, ch, ord.ProductSKU, ord.Variation)
 		if resolveErr != nil {
+			ordCancel()
 			summary.Warnings = append(summary.Warnings, fmt.Sprintf("unmapped order %s (%s/%s)", ord.SubOrderNum, ord.ProductSKU, ord.Variation))
 			continue
 		}
-		res, applyErr := e.ledger.ApplyOrderEvent(ctx, ledger.OrderEvent{
+		res, applyErr := e.ledger.ApplyOrderEvent(ordCtx, ledger.OrderEvent{
 			Channel:         ch,
 			OrderItemID:     ord.SubOrderNum,
 			ProductID:       pid,
@@ -428,6 +441,7 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 			OrderCreatedAt:  ord.OrderCreatedAt,
 			StatusUpdatedAt: ord.StatusUpdatedAt,
 		})
+		ordCancel()
 		if applyErr != nil {
 			channelErrs = append(channelErrs, fmt.Errorf("apply order %s: %w", ord.SubOrderNum, applyErr))
 			continue
@@ -439,15 +453,15 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 
 	// 3. Poll returns (intransit -> hold, delivered -> restock) (isolated)
 	var polledReturns []drivers.ChannelReturn
-	if inTransitReturns, err := drv.PollReturns(ctx, "intransit"); err != nil {
-		e.handleAuthError(ctx, ch, err)
+	if inTransitReturns, err := drv.PollReturns(chCtx, "intransit"); err != nil {
+		e.handleAuthError(parentCtx, ch, err)
 		e.logger.Warn("poll intransit returns failed", "channel", ch, "err", err)
 		channelErrs = append(channelErrs, fmt.Errorf("poll intransit returns: %w", err))
 	} else {
 		polledReturns = append(polledReturns, inTransitReturns...)
 	}
-	if deliveredReturns, err := drv.PollReturns(ctx, "delivered"); err != nil {
-		e.handleAuthError(ctx, ch, err)
+	if deliveredReturns, err := drv.PollReturns(chCtx, "delivered"); err != nil {
+		e.handleAuthError(parentCtx, ch, err)
 		e.logger.Warn("poll delivered returns failed", "channel", ch, "err", err)
 		channelErrs = append(channelErrs, fmt.Errorf("poll delivered returns: %w", err))
 	} else {
@@ -455,12 +469,14 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 	}
 
 	for _, ret := range polledReturns {
-		pid, resolveErr := e.ledger.ResolveChannelListing(ctx, ch, ret.ProductSKU, ret.Variation)
+		retCtx, retCancel := dbCtx(parentCtx)
+		pid, resolveErr := e.ledger.ResolveChannelListing(retCtx, ch, ret.ProductSKU, ret.Variation)
 		if resolveErr != nil {
+			retCancel()
 			summary.Warnings = append(summary.Warnings, fmt.Sprintf("unmapped return %s (%s/%s)", ret.SubOrderNum, ret.ProductSKU, ret.Variation))
 			continue
 		}
-		res, applyErr := e.ledger.ApplyOrderEvent(ctx, ledger.OrderEvent{
+		res, applyErr := e.ledger.ApplyOrderEvent(retCtx, ledger.OrderEvent{
 			Channel:         ch,
 			OrderItemID:     ret.SubOrderNum,
 			ProductID:       pid,
@@ -468,6 +484,7 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 			Status:          ret.Status,
 			StatusUpdatedAt: ret.StatusUpdatedAt,
 		})
+		retCancel()
 		if applyErr != nil {
 			channelErrs = append(channelErrs, fmt.Errorf("apply return %s: %w", ret.SubOrderNum, applyErr))
 			continue
@@ -478,7 +495,7 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 	}
 
 	// 4. Push pending stock (respecting SHADOW_MODE & CANARY_SKUS)
-	pushed, pushErr := e.pushPendingForDriverLocked(ctx, drv)
+	pushed, pushErr := e.pushPendingForDriverLocked(parentCtx, chCtx, drv)
 	summary.PushedCount += pushed
 	if pushErr != nil {
 		channelErrs = append(channelErrs, pushErr)
@@ -495,13 +512,15 @@ func (e *Engine) runChannelTickLocked(ctx context.Context, drv drivers.ChannelDr
 				Inventory:   c.Inventory,
 			})
 		}
-		driftCount, snapErr := e.ledger.VerifyLiveSnapshot(ctx, ch, snapItems)
+		snapCtx, snapCancel := dbCtx(parentCtx)
+		driftCount, snapErr := e.ledger.VerifyLiveSnapshot(snapCtx, ch, snapItems)
+		snapCancel()
 		if snapErr != nil {
 			channelErrs = append(channelErrs, fmt.Errorf("verify live snapshot: %w", snapErr))
 		} else {
 			summary.DriftDetected += driftCount
 			if driftCount > 0 {
-				e.alerter.Notify(ctx, AlertDriftDetected, ch, fmt.Sprintf("detected %d drifted listing(s) on %s", driftCount, ch), map[string]any{
+				e.alerter.Notify(parentCtx, AlertDriftDetected, ch, fmt.Sprintf("detected %d drifted listing(s) on %s", driftCount, ch), map[string]any{
 					"drift_count": driftCount,
 				})
 			}
@@ -518,7 +537,9 @@ func (e *Engine) handleAuthError(ctx context.Context, ch string, err error) {
 	if ch == ledger.ChannelMeesho {
 		e.meeshoSessionValid.Store(false)
 	}
-	_ = e.ledger.UpsertChannelHealth(ctx, ch, ledger.HealthSessionExpired, err.Error(), false)
+	healthCtx, healthCancel := dbCtx(ctx)
+	_ = e.ledger.UpsertChannelHealth(healthCtx, ch, ledger.HealthSessionExpired, err.Error(), false)
+	healthCancel()
 	e.alerter.Notify(ctx, AlertSessionExpired, ch, fmt.Sprintf("%s session expired (401/403) and auto-refresh failed", ch), map[string]any{
 		"error": err.Error(),
 	})
@@ -532,7 +553,9 @@ func (e *Engine) PushOnly(ctx context.Context) (int, error) {
 	total := 0
 	var errs []error
 	for _, drv := range e.drivers {
-		pushed, err := e.pushPendingForDriverLocked(ctx, drv)
+		chCtx, chCancel := context.WithTimeout(ctx, channelSyncTimeout)
+		pushed, err := e.pushPendingForDriverLocked(ctx, chCtx, drv)
+		chCancel()
 		total += pushed
 		if err != nil {
 			errs = append(errs, fmt.Errorf("[%s] %w", drv.Name(), err))
@@ -541,13 +564,16 @@ func (e *Engine) PushOnly(ctx context.Context) (int, error) {
 	return total, errors.Join(errs...)
 }
 
-func (e *Engine) pushPendingForDriverLocked(ctx context.Context, drv drivers.ChannelDriver) (int, error) {
+func (e *Engine) pushPendingForDriverLocked(parentCtx, chCtx context.Context, drv drivers.ChannelDriver) (int, error) {
 	ch := drv.Name()
 	shadow := e.shadowMode.Load()
-	pending, err := e.ledger.PendingPushes(ctx, ch, shadow)
+	qCtx, qCancel := dbCtx(parentCtx)
+	pending, err := e.ledger.PendingPushes(qCtx, ch, shadow)
+	qCancel()
 	if err != nil {
 		return 0, err
 	}
+	ctx := chCtx
 
 	// Batched push path for drivers implementing drivers.BatchStockPusher (e.g. Flipkart).
 	if batcher, ok := drv.(drivers.BatchStockPusher); ok && !shadow {
