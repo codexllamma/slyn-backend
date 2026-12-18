@@ -25,6 +25,7 @@ type CSVRowError struct {
 // CSVIngestResult is returned by POST /api/v1/inventory/ingest-csv.
 type CSVIngestResult struct {
 	DryRun      bool          `json:"dry_run"`
+	TotalRows   int           `json:"total_rows"`
 	ValidRows   int           `json:"valid_rows"`
 	ErrorRows   int           `json:"error_rows"`
 	Errors      []CSVRowError `json:"errors"`
@@ -146,12 +147,37 @@ func ParseAndValidateCSV(raw []byte) ([]ParsedCSVRow, []CSVRowError) {
 		if size == "" {
 			size = "Free"
 		}
-		basePrice := math.Max(0, ParseNumber(get(rec, "base_price"), 0))
-		reorderLevel := 10
-		if rl := get(rec, "reorder_level"); rl != "" {
-			if parsedRL, e := strconv.Atoi(rl); e == nil && parsedRL >= 0 {
-				reorderLevel = parsedRL
+
+		var basePrice float64
+		if rawPrice := get(rec, "base_price"); rawPrice != "" {
+			p, pErr := strconv.ParseFloat(strings.ReplaceAll(rawPrice, ",", ""), 64)
+			if pErr != nil || math.IsNaN(p) || math.IsInf(p, 0) || p < 0 {
+				errs = append(errs, CSVRowError{Row: rowNum, SKU: sku, Message: fmt.Sprintf("invalid base_price %q: must be a non-negative number", rawPrice)})
+				continue
 			}
+			basePrice = p
+		}
+
+		salesCategory := "OFFLINE_RETAIL"
+		if rawSC := get(rec, "sales_category"); rawSC != "" {
+			upperSC := strings.ToUpper(strings.TrimSpace(rawSC))
+			switch upperSC {
+			case "ONLINE_RETAIL", "OFFLINE_RETAIL", "WHOLESALE":
+				salesCategory = upperSC
+			default:
+				errs = append(errs, CSVRowError{Row: rowNum, SKU: sku, Message: fmt.Sprintf("invalid sales_category %q: must be ONLINE_RETAIL, OFFLINE_RETAIL, or WHOLESALE", rawSC)})
+				continue
+			}
+		}
+
+		reorderLevel := 10
+		if rawRL := get(rec, "reorder_level"); rawRL != "" {
+			parsedRL, rlErr := strconv.Atoi(strings.ReplaceAll(rawRL, ",", ""))
+			if rlErr != nil || parsedRL < 0 {
+				errs = append(errs, CSVRowError{Row: rowNum, SKU: sku, Message: fmt.Sprintf("invalid reorder_level %q: must be a non-negative integer", rawRL)})
+				continue
+			}
+			reorderLevel = parsedRL
 		}
 
 		valid = append(valid, ParsedCSVRow{
@@ -162,7 +188,7 @@ func ParseAndValidateCSV(raw []byte) ([]ParsedCSVRow, []CSVRowError) {
 			BasePrice:     basePrice,
 			Category:      get(rec, "category"),
 			Color:         get(rec, "color"),
-			SalesCategory: validChannel(get(rec, "sales_category")),
+			SalesCategory: salesCategory,
 			FlipkartSKU:   NormalizeSKU(get(rec, "flipkart_sku")),
 			MeeshoSKU:     NormalizeSKU(get(rec, "meesho_sku")),
 			ReorderLevel:  reorderLevel,
@@ -178,6 +204,7 @@ func (s *Store) IngestCSV(ctx context.Context, raw []byte, dryRun bool, actor st
 	rows, rowErrs := ParseAndValidateCSV(raw)
 	res := CSVIngestResult{
 		DryRun:    dryRun,
+		TotalRows: len(rows) + len(rowErrs),
 		ValidRows: len(rows),
 		ErrorRows: len(rowErrs),
 		Errors:    rowErrs,

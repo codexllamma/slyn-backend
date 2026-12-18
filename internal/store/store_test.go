@@ -62,7 +62,7 @@ func TestParseAndValidateCSV(t *testing.T) {
 		csvData := "master_sku,title,stock_qty\n" +
 			",No SKU,5\n" +
 			"DUP-1,First,5\n" +
-			"dup-1,Duplicate,3\n" +
+			"  dup-1  ,Duplicate,3\n" +
 			"NEG-1,Negative,-2\n" +
 			"BAD-1,NonInt,abc\n"
 
@@ -72,6 +72,27 @@ func TestParseAndValidateCSV(t *testing.T) {
 		}
 		if len(errs) != 4 {
 			t.Fatalf("expected 4 validation errors, got %d: %+v", len(errs), errs)
+		}
+	})
+
+	t.Run("validates optional base_price, sales_category, and reorder_level", func(t *testing.T) {
+		csvData := "master_sku,title,stock_qty,base_price,sales_category,reorder_level,flipkart_sku,meesho_sku\n" +
+			"  OK-1  ,Valid Item,10,499.50, online_retail ,5, fk-1 , ms-1 \n" +
+			"BAD-PRICE-STR,Bad Price,10,free,ONLINE_RETAIL,5,,\n" +
+			"BAD-PRICE-NEG,Neg Price,10,-199,ONLINE_RETAIL,5,,\n" +
+			"BAD-CAT,Bad Cat,10,200,RANDOM_CHANNEL,5,,\n" +
+			"BAD-RL-NEG,Neg RL,10,200,WHOLESALE,-2,,\n" +
+			"BAD-RL-STR,Str RL,10,200,OFFLINE_RETAIL,ten,,\n"
+
+		rows, errs := store.ParseAndValidateCSV([]byte(csvData))
+		if len(rows) != 1 {
+			t.Fatalf("expected 1 valid row, got %d", len(rows))
+		}
+		if rows[0].MasterSKU != "OK-1" || rows[0].BasePrice != 499.50 || rows[0].SalesCategory != "ONLINE_RETAIL" || rows[0].ReorderLevel != 5 || rows[0].FlipkartSKU != "FK-1" || rows[0].MeeshoSKU != "MS-1" {
+			t.Fatalf("unexpected valid row: %+v", rows[0])
+		}
+		if len(errs) != 5 {
+			t.Fatalf("expected 5 validation errors, got %d: %+v", len(errs), errs)
 		}
 	})
 }

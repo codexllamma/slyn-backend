@@ -428,6 +428,7 @@ func (s *Server) handleCSVIngest(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, store.CSVIngestResult{
 			DryRun:    true,
+			TotalRows: len(rows) + len(rowErrs),
 			ValidRows: len(rows),
 			ErrorRows: len(rowErrs),
 			Errors:    rowErrs,
